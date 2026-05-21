@@ -1,0 +1,61 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  verify-version:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Verify pubspec version matches tag
+        env:
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$TAG"
+          if [[ "$tag" != v* ]]; then
+            echo "Unexpected ref name (expected tag v*): $tag" >&2
+            exit 1
+          fi
+          tag_ver="${tag#v}"
+          pub_line=$(grep -E '^version:[[:space:]]*' pubspec.yaml | head -n1)
+          pub_full=$(echo "$pub_line" | sed -E 's/^version:[[:space:]]*//')
+          pub_ver=$(echo "$pub_full" | sed -E 's/[[:space:]]*\+.*//')
+          if [[ "$pub_ver" != "$tag_ver" ]]; then
+            echo "pubspec.yaml version is \"$pub_ver\" but tag is \"$tag\" (expected semantic version $tag_ver before +build)." >&2
+            exit 1
+          fi
+          echo "OK: pubspec version $pub_ver matches tag $tag."
+
+  build:
+    needs: verify-version
+    uses: ./.github/workflows/flutter-android-apk-reusable.yml
+    secrets: inherit
+
+  release:
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      contents: write
+    steps:
+      - name: Download APK
+        uses: actions/download-artifact@v6
+        with:
+          name: app-release-apk
+
+      - name: Rename for release
+        run: mv app-release.apk "nfc-time-tracking-${{ github.ref_name }}.apk"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          files: nfc-time-tracking-${{ github.ref_name }}.apk
+          generate_release_notes: true
