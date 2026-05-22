@@ -8,7 +8,10 @@ import 'package:nfc_time_tracking/models/employee.dart';
 import 'package:nfc_time_tracking/repositories/employee_repository.dart';
 import 'package:nfc_time_tracking/services/csv_export_service.dart';
 import 'package:nfc_time_tracking/services/storage_config_service.dart';
+import 'package:nfc_time_tracking/screens/admin_pin_settings_dialog.dart';
 import 'package:nfc_time_tracking/screens/lan_api_admin_dialog.dart';
+import 'package:nfc_time_tracking/widgets/admin_pin_entry_dialog.dart';
+import 'package:nfc_time_tracking/widgets/admin_pin_unlock_trigger.dart';
 import 'package:nfc_time_tracking/widgets/confirmation_overlay.dart';
 import 'package:nfc_time_tracking/widgets/manual_select_dialog.dart';
 import 'package:nfc_time_tracking/widgets/scan_prompt.dart';
@@ -57,6 +60,20 @@ class _ScanScreenState extends State<ScanScreen> {
     );
   }
 
+  Future<void> _openAdminPinUnlockDialog(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => const AdminPinEntryDialog(),
+    );
+  }
+
+  Future<void> _openAdminPinSettings(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => const AdminPinSettingsDialog(),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -98,10 +115,22 @@ class _ScanScreenState extends State<ScanScreen> {
               final isAdminUnlocked = idle?.adminModeEnabled ?? false;
               final adminTagConfigured = idle?.adminTagConfigured ?? false;
               final adminEnrollmentActive = idle?.adminEnrollmentActive ?? false;
+              final adminPinConfigured = idle?.adminPinConfigured ?? false;
               return Stack(
                 fit: StackFit.expand,
                 children: [
                   Center(child: _buildBodyForState(state)),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    child: AdminPinUnlockTrigger(
+                      visible: !isAdminUnlocked &&
+                          adminTagConfigured &&
+                          adminPinConfigured &&
+                          !adminEnrollmentActive,
+                      onTap: () => _openAdminPinUnlockDialog(context),
+                    ),
+                  ),
                   Positioned(
                     top: 0,
                     right: 0,
@@ -136,6 +165,12 @@ class _ScanScreenState extends State<ScanScreen> {
                             onPressed: () => _openLanApiSettings(context),
                             icon: const Icon(Icons.wifi_tethering),
                             tooltip: 'LAN-API',
+                          ),
+                        if (isAdminUnlocked)
+                          IconButton(
+                            onPressed: () => _openAdminPinSettings(context),
+                            icon: const Icon(Icons.pin_outlined),
+                            tooltip: 'Admin-PIN',
                           ),
                       ],
                     ),

@@ -10,6 +10,8 @@ import 'package:nfc_time_tracking/repositories/csv_employee_repository.dart';
 import 'package:nfc_time_tracking/repositories/csv_stamp_repository.dart';
 import 'package:nfc_time_tracking/screens/scan_screen.dart';
 import 'package:nfc_time_tracking/services/admin_config_service.dart';
+import 'package:nfc_time_tracking/services/admin_pin_brute_force_guard.dart';
+import 'package:nfc_time_tracking/services/admin_pin_service.dart';
 import 'package:nfc_time_tracking/services/secure_string_store.dart';
 import 'package:nfc_time_tracking/services/nfc_service.dart';
 import 'package:nfc_time_tracking/services/stamp_service.dart';
@@ -50,6 +52,13 @@ void main() {
       secureStore: InMemorySecureStringStore(),
     );
     await adminConfig.ensureLoaded();
+    final adminPinGuard = AdminPinBruteForceGuard(preferences: prefs);
+    final adminPinService = AdminPinService(
+      preferences: prefs,
+      secureStore: InMemorySecureStringStore(),
+      bruteForceGuard: adminPinGuard,
+    );
+    await adminPinService.ensureLoaded();
 
     await employeesRepo.addEmployee(
       const Employee(id: 'emp-001', name: 'Max Mustermann', nfcTagId: 'A'),
@@ -60,6 +69,7 @@ void main() {
       stampService: stampService,
       nfcService: _FakeNfcService(),
       adminConfigService: adminConfig,
+      adminPinService: adminPinService,
       resetDelay: const Duration(milliseconds: 10),
     );
 

@@ -46,3 +46,16 @@ class LockAdmin extends StampBlocEvent {
 class CheckAdminAutoLockDeadline extends StampBlocEvent {
   const CheckAdminAutoLockDeadline();
 }
+
+class UnlockAdminWithPin extends StampBlocEvent {
+  const UnlockAdminWithPin(this.pin);
+
+  final String pin;
+
+  @override
+  List<Object?> get props => [pin];
+}
+
+class RefreshAdminPinStatus extends StampBlocEvent {
+  const RefreshAdminPinStatus();
+}

@@ -15,12 +15,14 @@ class StampIdle extends StampState {
     this.adminModeEnabled = false,
     this.adminTagConfigured = false,
     this.adminEnrollmentActive = false,
+    this.adminPinConfigured = false,
   });
 
   final bool nfcAvailable;
   final bool adminModeEnabled;
   final bool adminTagConfigured;
   final bool adminEnrollmentActive;
+  final bool adminPinConfigured;
 
   @override
   List<Object?> get props => [
@@ -28,6 +30,7 @@ class StampIdle extends StampState {
         adminModeEnabled,
         adminTagConfigured,
         adminEnrollmentActive,
+        adminPinConfigured,
       ];
 }
 

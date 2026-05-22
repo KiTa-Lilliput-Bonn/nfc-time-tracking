@@ -5,6 +5,7 @@ import 'package:nfc_time_tracking/blocs/stamp_event.dart';
 import 'package:nfc_time_tracking/blocs/stamp_state.dart';
 import 'package:nfc_time_tracking/repositories/employee_repository.dart';
 import 'package:nfc_time_tracking/services/admin_config_service.dart';
+import 'package:nfc_time_tracking/services/admin_pin_service.dart';
 import 'package:nfc_time_tracking/services/nfc_service.dart';
 import 'package:nfc_time_tracking/services/stamp_service.dart';
 
@@ -14,6 +15,7 @@ class StampBloc extends Bloc<StampBlocEvent, StampState> {
     required StampService stampService,
     required NfcService nfcService,
     required AdminConfigService adminConfigService,
+    required AdminPinService adminPinService,
     this.initialAdminUnlocked = false,
     this.resetDelay = const Duration(seconds: 5),
     this.scanCooldown = const Duration(seconds: 5),
@@ -23,6 +25,7 @@ class StampBloc extends Bloc<StampBlocEvent, StampState> {
         _stampService = stampService,
         _nfcService = nfcService,
         _adminConfigService = adminConfigService,
+        _adminPinService = adminPinService,
         _isAdminModeEnabled = initialAdminUnlocked,
         _clock = clock ?? DateTime.now,
         super(const StampIdle()) {
@@ -33,12 +36,15 @@ class StampBloc extends Bloc<StampBlocEvent, StampState> {
     on<RequestAdminEnrollment>(_onRequestAdminEnrollment);
     on<LockAdmin>(_onLockAdmin);
     on<CheckAdminAutoLockDeadline>(_onCheckAdminAutoLockDeadline);
+    on<UnlockAdminWithPin>(_onUnlockAdminWithPin);
+    on<RefreshAdminPinStatus>(_onRefreshAdminPinStatus);
   }
 
   final EmployeeRepository _employeeRepository;
   final StampService _stampService;
   final NfcService _nfcService;
   final AdminConfigService _adminConfigService;
+  final AdminPinService _adminPinService;
   final bool initialAdminUnlocked;
   final Duration resetDelay;
   final Duration scanCooldown;
@@ -54,6 +60,16 @@ class StampBloc extends Bloc<StampBlocEvent, StampState> {
   DateTime? _adminAutoLockDeadline;
   final Map<String, DateTime> _lastScanTimes = <String, DateTime>{};
 
+  StampIdle _idleState() {
+    return StampIdle(
+      nfcAvailable: _isNfcAvailable,
+      adminModeEnabled: _isAdminModeEnabled,
+      adminTagConfigured: _adminTagId != null,
+      adminEnrollmentActive: _isAdminEnrollmentActive,
+      adminPinConfigured: _adminPinService.isPinConfigured,
+    );
+  }
+
   Future<void> initialize() async {
     add(const InitializeStamping());
   }
@@ -64,16 +80,10 @@ class StampBloc extends Bloc<StampBlocEvent, StampState> {
   ) async {
     try {
       _adminTagId = _adminConfigService.adminTagId;
+      await _adminPinService.ensureLoaded();
       final available = await _nfcService.isAvailable();
       _isNfcAvailable = available;
-      emit(
-        StampIdle(
-          nfcAvailable: available,
-          adminModeEnabled: _isAdminModeEnabled,
-          adminTagConfigured: _adminTagId != null,
-          adminEnrollmentActive: _isAdminEnrollmentActive,
-        ),
-      );
+      emit(_idleState());
       if (_isAdminModeEnabled) {
         _scheduleAdminAutoLock();
       }
@@ -99,21 +109,74 @@ class StampBloc extends Bloc<StampBlocEvent, StampState> {
       return;
     }
     _isAdminEnrollmentActive = true;
-    emit(
-      StampIdle(
-        nfcAvailable: _isNfcAvailable,
-        adminModeEnabled: _isAdminModeEnabled,
-        adminTagConfigured: false,
-        adminEnrollmentActive: true,
-      ),
-    );
+    emit(_idleState());
+  }
+
+  Future<void> _onUnlockAdminWithPin(
+    UnlockAdminWithPin event,
+    Emitter<StampState> emit,
+  ) async {
+    _tryLockAdminIfDeadlineExpired(emit);
+    if (_isAdminModeEnabled) {
+      return;
+    }
+    _adminTagId ??= _adminConfigService.adminTagId;
+    await _adminPinService.ensureLoaded();
+    if (_adminTagId == null) {
+      emit(const StampError('Admin-Tag zuerst einrichten.'));
+      _scheduleReset();
+      return;
+    }
+    if (!_adminPinService.isPinConfigured) {
+      emit(const StampError('Admin-PIN nicht eingerichtet.'));
+      _scheduleReset();
+      return;
+    }
+
+    final result = await _adminPinService.verifyPin(event.pin);
+    switch (result.kind) {
+      case AdminPinVerifyResultKind.success:
+        _enableAdminMode();
+        emit(const StampError('Admin-Modus aktiviert.'));
+        _scheduleReset();
+      case AdminPinVerifyResultKind.invalidFormat:
+        emit(const StampError('PIN muss genau 6 Ziffern haben.'));
+        _scheduleReset();
+      case AdminPinVerifyResultKind.wrongPin:
+        emit(const StampError('Falsche Admin-PIN.'));
+        _scheduleReset();
+      case AdminPinVerifyResultKind.lockedOut:
+        final secs = result.retryAfterSeconds ?? 0;
+        final minutes = (secs / 60).ceil();
+        emit(StampError(
+          'Zu viele Fehlversuche. Bitte in $minutes Min. erneut versuchen.',
+        ));
+        _scheduleReset();
+      case AdminPinVerifyResultKind.notConfigured:
+        emit(const StampError('Admin-PIN nicht eingerichtet.'));
+        _scheduleReset();
+    }
+  }
+
+  Future<void> _onRefreshAdminPinStatus(
+    RefreshAdminPinStatus event,
+    Emitter<StampState> emit,
+  ) async {
+    await _adminPinService.ensureLoaded();
+    final current = state;
+    if (current is StampIdle) {
+      emit(_idleState());
+      return;
+    }
+    _adminTagId ??= _adminConfigService.adminTagId;
+    emit(_idleState());
   }
 
   Future<void> _onNfcTagScanned(
     NfcTagScanned event,
     Emitter<StampState> emit,
   ) async {
-    _tryLockAdminIfDeadlineElapsed(emit);
+    _tryLockAdminIfDeadlineExpired(emit);
     try {
       final normalizedTagId = event.tagId.trim().toUpperCase();
       final now = _clock();
@@ -170,7 +233,7 @@ class StampBloc extends Bloc<StampBlocEvent, StampState> {
     ManualStamp event,
     Emitter<StampState> emit,
   ) async {
-    _tryLockAdminIfDeadlineElapsed(emit);
+    _tryLockAdminIfDeadlineExpired(emit);
     try {
       emit(const StampProcessing());
       final employee =
@@ -195,21 +258,15 @@ class StampBloc extends Bloc<StampBlocEvent, StampState> {
     ResetToIdle event,
     Emitter<StampState> emit,
   ) async {
-    _tryLockAdminIfDeadlineElapsed(emit);
+    _tryLockAdminIfDeadlineExpired(emit);
     final current = state;
     if (current is StampIdle) {
-      emit(current);
+      emit(_idleState());
       return;
     }
     _adminTagId ??= _adminConfigService.adminTagId;
-    emit(
-      StampIdle(
-        nfcAvailable: _isNfcAvailable,
-        adminModeEnabled: _isAdminModeEnabled,
-        adminTagConfigured: _adminTagId != null,
-        adminEnrollmentActive: _isAdminEnrollmentActive,
-      ),
-    );
+    await _adminPinService.ensureLoaded();
+    emit(_idleState());
   }
 
   Future<void> _onLockAdmin(
@@ -224,14 +281,8 @@ class StampBloc extends Bloc<StampBlocEvent, StampState> {
     _adminAutoLockTimer?.cancel();
     _adminAutoLockTimer = null;
     _adminTagId ??= _adminConfigService.adminTagId;
-    emit(
-      StampIdle(
-        nfcAvailable: _isNfcAvailable,
-        adminModeEnabled: false,
-        adminTagConfigured: _adminTagId != null,
-        adminEnrollmentActive: _isAdminEnrollmentActive,
-      ),
-    );
+    await _adminPinService.ensureLoaded();
+    emit(_idleState());
   }
 
   void _scheduleReset() {
@@ -268,7 +319,7 @@ class StampBloc extends Bloc<StampBlocEvent, StampState> {
   }
 
   /// Sofortige Sperre wenn die Kalenderfrist abgelaufen ist (vor weiterer Logik im selben Handler).
-  void _tryLockAdminIfDeadlineElapsed(Emitter<StampState> emit) {
+  void _tryLockAdminIfDeadlineExpired(Emitter<StampState> emit) {
     if (!_isAdminModeEnabled || _adminAutoLockDeadline == null) {
       return;
     }
@@ -280,14 +331,7 @@ class StampBloc extends Bloc<StampBlocEvent, StampState> {
     _adminAutoLockTimer?.cancel();
     _adminAutoLockTimer = null;
     _adminTagId ??= _adminConfigService.adminTagId;
-    emit(
-      StampIdle(
-        nfcAvailable: _isNfcAvailable,
-        adminModeEnabled: false,
-        adminTagConfigured: _adminTagId != null,
-        adminEnrollmentActive: _isAdminEnrollmentActive,
-      ),
-    );
+    emit(_idleState());
   }
 
   Future<void> _onCheckAdminAutoLockDeadline(

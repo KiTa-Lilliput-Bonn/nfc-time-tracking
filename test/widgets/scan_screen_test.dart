@@ -127,5 +127,47 @@ void main() {
     );
 
     expect(find.byIcon(Icons.file_download_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.pin_outlined), findsOneWidget);
+  });
+
+  testWidgets('shows admin pin trigger when locked with pin configured', (tester) async {
+    when(() => bloc.state).thenReturn(
+      const StampIdle(
+        adminTagConfigured: true,
+        adminPinConfigured: true,
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider<StampBloc>.value(
+          value: bloc,
+          child: const ScanScreen(),
+        ),
+      ),
+    );
+
+    expect(find.bySemanticsLabel('Admin-PIN'), findsOneWidget);
+  });
+
+  testWidgets('hides admin pin trigger when admin unlocked', (tester) async {
+    when(() => bloc.state).thenReturn(
+      const StampIdle(
+        adminModeEnabled: true,
+        adminTagConfigured: true,
+        adminPinConfigured: true,
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider<StampBloc>.value(
+          value: bloc,
+          child: const ScanScreen(),
+        ),
+      ),
+    );
+
+    expect(find.bySemanticsLabel('Admin-PIN'), findsNothing);
   });
 }

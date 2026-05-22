@@ -9,6 +9,8 @@ import 'package:nfc_time_tracking/repositories/csv_stamp_repository.dart';
 import 'package:nfc_time_tracking/repositories/employee_repository.dart';
 import 'package:nfc_time_tracking/repositories/stamp_repository.dart';
 import 'package:nfc_time_tracking/services/admin_config_service.dart';
+import 'package:nfc_time_tracking/services/admin_pin_brute_force_guard.dart';
+import 'package:nfc_time_tracking/services/admin_pin_service.dart';
 import 'package:nfc_time_tracking/services/api_pairing_config_service.dart';
 import 'package:nfc_time_tracking/services/central_server_pairing_service.dart';
 import 'package:nfc_time_tracking/services/csv_export_service.dart';
@@ -32,6 +34,7 @@ Future<void> configureDependencies() async {
       getIt.isRegistered<LanBearerBruteForceGuard>() ||
       getIt.isRegistered<LanHttpServerService>() ||
       getIt.isRegistered<CsvExportService>() ||
+      getIt.isRegistered<AdminPinService>() ||
       getIt.isRegistered<StampBloc>()) {
     await getIt.reset();
   }
@@ -47,6 +50,16 @@ Future<void> configureDependencies() async {
     secureStore: secureStore,
   );
   await adminConfigService.ensureLoaded();
+
+  final adminPinBruteForceGuard = AdminPinBruteForceGuard(
+    preferences: preferences,
+  );
+  final adminPinService = AdminPinService(
+    preferences: preferences,
+    secureStore: secureStore,
+    bruteForceGuard: adminPinBruteForceGuard,
+  );
+  await adminPinService.ensureLoaded();
 
   final runtimeInfoService = RuntimeInfoService();
   final isEmulator = await runtimeInfoService.isAndroidEmulator();
@@ -67,6 +80,8 @@ Future<void> configureDependencies() async {
   getIt.registerSingleton<StampRepository>(stampRepository);
   getIt.registerSingleton<NfcService>(NfcManagerService());
   getIt.registerSingleton<AdminConfigService>(adminConfigService);
+  getIt.registerSingleton<AdminPinBruteForceGuard>(adminPinBruteForceGuard);
+  getIt.registerSingleton<AdminPinService>(adminPinService);
   getIt.registerSingleton<ApiPairingConfigService>(
     ApiPairingConfigService(
       preferences: preferences,
@@ -100,6 +115,7 @@ Future<void> configureDependencies() async {
       stampService: getIt<StampService>(),
       nfcService: getIt<NfcService>(),
       adminConfigService: getIt<AdminConfigService>(),
+      adminPinService: getIt<AdminPinService>(),
       initialAdminUnlocked: isEmulator,
     ),
   );
