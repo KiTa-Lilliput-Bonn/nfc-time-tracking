@@ -281,12 +281,12 @@ class _AdminDataDialog extends StatefulWidget {
 class _AdminDataDialogState extends State<_AdminDataDialog> {
   bool _busy = false;
 
-  Future<void> _runExport(Future<void> Function() action) async {
+  Future<void> _runExport(Future<bool> Function() action) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await action();
-      if (mounted) Navigator.of(context).pop();
+      final saved = await action();
+      if (saved && mounted) Navigator.of(context).pop();
     } on StateError catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -315,8 +315,9 @@ class _AdminDataDialogState extends State<_AdminDataDialog> {
           children: [
             const Text(
               'Stempel- und Mitarbeiterdaten werden im internen App-Speicher '
-              'gesichert. Über die Schaltflächen öffnen Sie den Teilen-Dialog '
-              '(z. B. Speichern unter, Drive, E-Mail).',
+              'gesichert. Über die Schaltflächen öffnen Sie einen '
+              'Speichern-unter-Dialog und legen die CSV-Datei an einem '
+              'beliebigen Ort im Dateisystem ab.',
             ),
             const SizedBox(height: 12),
             Text(
@@ -332,22 +333,15 @@ class _AdminDataDialogState extends State<_AdminDataDialog> {
             FilledButton.tonal(
               onPressed: _busy
                   ? null
-                  : () => _runExport(widget.csvExport.shareStampsCsv),
+                  : () => _runExport(widget.csvExport.saveStampsCsv),
               child: Text(_busy ? '…' : 'Stempel (CSV) exportieren'),
             ),
             const SizedBox(height: 8),
             FilledButton.tonal(
               onPressed: _busy
                   ? null
-                  : () => _runExport(widget.csvExport.shareEmployeesCsv),
+                  : () => _runExport(widget.csvExport.saveEmployeesCsv),
               child: Text(_busy ? '…' : 'Mitarbeiter (CSV) exportieren'),
-            ),
-            const SizedBox(height: 8),
-            FilledButton(
-              onPressed: _busy
-                  ? null
-                  : () => _runExport(widget.csvExport.shareBothCsv),
-              child: Text(_busy ? '…' : 'Beide CSV exportieren'),
             ),
           ],
         ),

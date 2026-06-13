@@ -1,68 +1,70 @@
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:nfc_time_tracking/services/storage_config_service.dart';
-import 'package:share_plus/share_plus.dart';
 
-/// Exportiert CSV-Dateien aus dem App-Speicher über den System-„Teilen“-Dialog.
+typedef CsvSaveDialog = Future<String?> Function({
+  required String fileName,
+  required List<int> bytes,
+  String? dialogTitle,
+});
+
+/// Exportiert CSV-Dateien aus dem App-Speicher über den System-„Speichern unter“-Dialog.
 class CsvExportService {
-  CsvExportService({required StorageConfigService paths}) : _paths = paths;
+  CsvExportService({
+    required StorageConfigService paths,
+    CsvSaveDialog? saveDialog,
+  })  : _paths = paths,
+        _saveDialog = saveDialog ?? _defaultSaveDialog;
 
   final StorageConfigService _paths;
+  final CsvSaveDialog _saveDialog;
 
-  Future<void> shareStampsCsv() async {
-    await _shareCsvFile(
+  Future<bool> saveStampsCsv() {
+    return _saveCsvFile(
       File(_paths.stampsFilePath),
-      subjectName: 'Stempel',
-      shareName: 'stamps.csv',
+      saveName: 'stamps.csv',
       missingMessage: 'Keine Stempeldatei vorhanden.',
     );
   }
 
-  Future<void> shareEmployeesCsv() async {
-    await _shareCsvFile(
+  Future<bool> saveEmployeesCsv() {
+    return _saveCsvFile(
       File(_paths.usersFilePath),
-      subjectName: 'Mitarbeiter',
-      shareName: 'employees.csv',
+      saveName: 'employees.csv',
       missingMessage: 'Keine Mitarbeiterdatei vorhanden.',
     );
   }
 
-  Future<void> shareBothCsv() async {
-    final stamps = File(_paths.stampsFilePath);
-    final users = File(_paths.usersFilePath);
-    if (!await stamps.exists()) {
-      throw StateError('Keine Stempeldatei vorhanden.');
-    }
-    if (!await users.exists()) {
-      throw StateError('Keine Mitarbeiterdatei vorhanden.');
-    }
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [
-          XFile(stamps.path, mimeType: 'text/csv', name: 'stamps.csv'),
-          XFile(users.path, mimeType: 'text/csv', name: 'employees.csv'),
-        ],
-        subject: 'NFC Zeiterfassung – CSV-Export',
-      ),
-    );
-  }
-
-  Future<void> _shareCsvFile(
+  Future<bool> _saveCsvFile(
     File file, {
-    required String subjectName,
-    required String shareName,
+    required String saveName,
     required String missingMessage,
   }) async {
     if (!await file.exists()) {
       throw StateError(missingMessage);
     }
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [
-          XFile(file.path, mimeType: 'text/csv', name: shareName),
-        ],
-        subject: 'NFC Zeiterfassung – $subjectName',
-      ),
+    final bytes = await file.readAsBytes();
+    final savedPath = await _saveDialog(
+      fileName: saveName,
+      bytes: bytes,
+      dialogTitle: 'CSV speichern',
+    );
+    return savedPath != null;
+  }
+
+  static Future<String?> _defaultSaveDialog({
+    required String fileName,
+    required List<int> bytes,
+    String? dialogTitle,
+  }) {
+    return FilePicker.saveFile(
+      dialogTitle: dialogTitle,
+      fileName: fileName,
+      type: FileType.custom,
+      allowedExtensions: const ['csv'],
+      bytes: Uint8List.fromList(bytes),
     );
   }
 }

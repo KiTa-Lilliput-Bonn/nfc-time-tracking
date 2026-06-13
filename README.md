@@ -21,7 +21,7 @@ Die Dateien liegen im **internen App-Speicher** (keine Berechtigung „Alle Date
 ## Admin-Modus
 
 - Auf Emulatoren ist der Admin-Modus automatisch aktiv; auf Geraeten wird er per **Admin-NFC** freigeschaltet (beim ersten Mal: Admin-Tag einrichten).
-- Die CSV-Pfade sind fest im App-Datenverzeichnis; im Admin-Dialog werden sie angezeigt, Export erfolgt z. B. per „Teilen“.
+- Die CSV-Pfade sind fest im App-Datenverzeichnis; im Admin-Dialog werden sie angezeigt, Export erfolgt per **Speichern unter** (Zielordner frei waehlbar).
 - Optional: **LAN-API** im Admin-Dialog; Verbindung zum Zentralserver per QR (`t`,`c`,`n`,`u` aus der Server-Admin-UI). Die App meldet ihre LAN-Adresse an den Server und speichert das zurückgegebene Bearer-Secret als **Argon2id (PHC-String)**, mit Rate-Limit bei fehlgeschlagenen Versuchen.
 
 ## Entwicklung

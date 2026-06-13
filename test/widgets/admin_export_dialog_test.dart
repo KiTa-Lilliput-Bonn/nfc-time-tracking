@@ -21,9 +21,8 @@ void main() {
     csvExport = _MockCsvExport();
     when(() => bloc.stream).thenAnswer((_) => const Stream<StampState>.empty());
     when(() => bloc.initialize()).thenAnswer((_) async {});
-    when(() => csvExport.shareStampsCsv()).thenAnswer((_) async {});
-    when(() => csvExport.shareEmployeesCsv()).thenAnswer((_) async {});
-    when(() => csvExport.shareBothCsv()).thenAnswer((_) async {});
+    when(() => csvExport.saveStampsCsv()).thenAnswer((_) async => true);
+    when(() => csvExport.saveEmployeesCsv()).thenAnswer((_) async => true);
   });
 
   testWidgets('admin export button opens dialog with export actions', (tester) async {
@@ -54,12 +53,12 @@ void main() {
     expect(find.text('Admin: CSV-Export'), findsOneWidget);
     expect(find.textContaining('Stempel (CSV) exportieren'), findsOneWidget);
     expect(find.textContaining('Mitarbeiter (CSV) exportieren'), findsOneWidget);
-    expect(find.textContaining('Beide CSV exportieren'), findsOneWidget);
+    expect(find.textContaining('Beide CSV exportieren'), findsNothing);
 
     await tester.tap(find.text('Stempel (CSV) exportieren'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    verify(() => csvExport.shareStampsCsv()).called(1);
+    verify(() => csvExport.saveStampsCsv()).called(1);
   });
 }
